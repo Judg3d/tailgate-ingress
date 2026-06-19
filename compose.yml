@@ -1,0 +1,105 @@
+# Tailgate Ingress example stack.
+# Replace example.com hostnames, DNS credentials, and backend configs before use.
+# Optional services are gated behind Compose profiles: tailscale and watcher.
+
+services:
+  # Public edge proxy: terminates HTTP/HTTPS, gets ACME certs, and loads
+  # dynamic routes from Docker labels plus ./host/*.yml.
+  traefik:
+    image: traefik:v3.7.1
+    container_name: tailgate-traefik
+    restart: unless-stopped
+    ports:
+      - "80:80"          # HTTP; redirected to HTTPS by traefik.yml
+      - "443:443/tcp"    # HTTPS
+      - "443:443/udp"    # HTTP/3 / QUIC
+      - "222:222"        # Optional TCP passthrough example, see host/streams.yml
+      - "127.0.0.1:8404:8404"  # HAProxy stats; keep localhost-only unless protected
+    environment:
+      # Replace if not using Cloudflare. Must match traefik.yml dnsChallenge.provider.
+      - CF_DNS_API_TOKEN=${CF_DNS_API_TOKEN}
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      # Read-only Docker socket lets Traefik discover containers with labels.
+      # Remove if you only use file-provider configs under ./host.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./certs/:/var/traefik/certs/      # ACME cert storage; do not commit
+      - ./host:/etc/traefik/host:ro       # Dynamic config examples; replace for your env
+    labels:
+      - "traefik.enable=true"
+      # Replace traefik.example.com with your dashboard hostname.
+      - "traefik.http.routers.traefik.rule=Host(`traefik.example.com`)"
+      - "traefik.http.routers.traefik.entrypoints=websecure"
+      - "traefik.http.routers.traefik.tls=true"
+      - "traefik.http.routers.traefik.tls.certresolver=cloudflare"
+      - "traefik.http.routers.traefik.service=api@internal"
+      - "traefik.http.routers.traefik.middlewares=sslheader@file"
+
+  # Internal failover/load-balancer. Shares Traefik's network namespace so
+  # Traefik can forward to HAProxy via 127.0.0.1 ports.
+  haproxy:
+    image: haproxy:lts
+    container_name: tailgate-haproxy
+    network_mode: service:traefik
+    depends_on:
+      - traefik
+    volumes:
+      # Replace haproxy/haproxy.cfg backends with your mesh/VPN/private endpoints.
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    labels:
+      - "traefik.enable=true"
+      # Replace haproxy.example.com or remove this router if you do not expose stats.
+      - "traefik.http.routers.haproxy.rule=Host(`haproxy.example.com`)"
+      - "traefik.http.routers.haproxy.entrypoints=websecure"
+      - "traefik.http.routers.haproxy.tls=true"
+      - "traefik.http.routers.haproxy.tls.certresolver=cloudflare"
+      - "traefik.http.routers.haproxy.middlewares=sslheader@file"
+      - "traefik.http.services.haproxy.loadbalancer.server.port=8404"
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "3"
+    restart: unless-stopped
+
+  # Optional failover automation. Polls HAProxy stats and can call Dockhand
+  # or a modified orchestrator hook to start/stop backup stacks.
+  # Start with: docker compose --profile watcher up -d watcher
+  watcher:
+    build: ./watcher
+    container_name: tailgate-haproxy-watcher
+    network_mode: host
+    depends_on:
+      - haproxy
+    volumes:
+      # Replace backend names/envs in watcher/config.yml before enabling.
+      - ./watcher/config.yml:/app/config.yml:ro
+    restart: unless-stopped
+    profiles: ["watcher"]
+
+  # Optional Tailscale sidecar for Traefik itself. It shares Traefik's network
+  # namespace, so the Tailscale IP belongs to the ingress endpoint. Point your
+  # DNS records for routed hostnames at this Tailscale IP when using tailnet DNS.
+  # If your DNS points at the Docker host/public IP instead, omit this profile.
+  # Start with: docker compose --profile tailscale up -d tailscale-traefik
+  tailscale-traefik:
+    image: tailscale/tailscale:v1.98.4
+    container_name: tailgate-tailscale
+    network_mode: service:traefik
+    depends_on:
+      - traefik
+    environment:
+      # Replace in .env. Prefer ephemeral/reusable keys scoped for this node.
+      - TS_AUTHKEY=${TS_AUTHKEY}
+      - TS_EXTRA_ARGS=--accept-routes
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=false
+    volumes:
+      - ./tailscale/state:/var/lib/tailscale  # Tailnet state; do not commit
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - net_admin
+    restart: unless-stopped
+    profiles: ["tailscale"]

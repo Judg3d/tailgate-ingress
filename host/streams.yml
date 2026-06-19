@@ -1,0 +1,15 @@
+# Example TCP passthrough dynamic config.
+
+tcp:
+  routers:
+    git-ssh:
+      entryPoints:
+        - ssh
+      rule: "HostSNI(`*`)"
+      service: git-ssh
+
+  services:
+    git-ssh:
+      loadBalancer:
+        servers:
+          - address: "127.0.0.1:8222"  # HAProxy handles primary/backup failover

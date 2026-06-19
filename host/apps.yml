@@ -1,0 +1,51 @@
+# Example HTTP dynamic config.
+# Replace example.com and backend ports with your own services.
+
+http:
+  routers:
+    vaultwarden:
+      rule: "Host(`vault.example.com`)"
+      service: vaultwarden
+      entryPoints: [websecure]
+      tls:
+        certResolver: cloudflare
+      middlewares:
+        - sslheader@file
+
+    guacamole:
+      rule: "Host(`guac.example.com`)"
+      service: guacamole
+      entryPoints: [websecure]
+      tls:
+        certResolver: cloudflare
+      middlewares:
+        - sslheader@file
+        - guacamole-redirect@file
+
+    gitlab:
+      rule: "Host(`git.example.com`)"
+      service: gitlab
+      entryPoints: [websecure]
+      tls:
+        certResolver: cloudflare
+      middlewares:
+        - sslheader@file
+
+  services:
+    vaultwarden:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:8446"  # HAProxy -> primary/backup app nodes
+        passHostHeader: true
+
+    guacamole:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:8447"
+        passHostHeader: true
+
+    gitlab:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:8443"
+        passHostHeader: true

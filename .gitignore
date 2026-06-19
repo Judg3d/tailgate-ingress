@@ -1,0 +1,15 @@
+# Runtime state and secrets
+.env
+certs/
+tailscale/state/
+tailscale/*.state
+tailscaled.state*
+*.bak
+
+# Python/editor noise
+__pycache__/
+*.py[cod]
+.venv/
+.envrc
+.idea/
+.vscode/
