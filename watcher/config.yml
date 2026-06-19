@@ -1,0 +1,39 @@
+# Example runtime config for the optional HAProxy watcher.
+# Replace backend names, stack names, and failover environments before enabling.
+
+# HAProxy stats CSV endpoint. With watcher.network_mode=host and Traefik publishing
+# 127.0.0.1:8404, this resolves on the Docker host.
+haproxy_stats_url: "http://127.0.0.1:8404/;csv"
+
+# Poll/transition tuning. HAProxy health checks still decide backend state;
+# these thresholds only debounce watcher actions.
+poll_interval: 10
+failover_threshold: 2
+recovery_threshold: 2
+
+# Optional notifications. Leave values empty to disable Telegram.
+telegram:
+  bot_token: ""
+  chat_id: ""
+
+# Dockhand endpoint used to start/stop backup stacks. If you use another
+# orchestrator, adapt stack_action() and resolve_environments() in watcher.py.
+dockhand:
+  url: "http://127.0.0.1:3000"
+
+# Backend names must match HAProxy backend section names exactly.
+# stack can be a single stack name or a list of stack names.
+backends:
+  vaultwarden_backend:
+    stack: vaultwarden
+    failover_env: app-backup
+
+  guacamole_backend:
+    stack: guacamole
+    failover_env: app-backup
+
+  gitlab_web_backend:
+    stack:
+      - gitlab
+      - renovate
+    failover_env: git-backup

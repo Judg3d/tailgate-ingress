@@ -1,0 +1,27 @@
+# Keep the watcher image context small and free of local state/secrets.
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local secrets/state. The image does not need config.yml; Compose mounts it at runtime.
+.env
+.env.*
+config.yml
+config.*.yml
+*.log
+*.tmp
+*.bak
+
+# VCS/editor/docs not needed in the image.
+.git/
+.gitignore
+README.md
+Dockerfile.*
+.vscode/
+.idea/

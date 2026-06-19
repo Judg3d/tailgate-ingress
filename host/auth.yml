@@ -1,0 +1,21 @@
+# Optional Authentik outpost routes for forwardAuth callbacks.
+# Keep this only if you use Authentik; otherwise remove or leave unused.
+
+http:
+  routers:
+    app-auth:
+      rule: "Host(`app.example.com`) && PathPrefix(`/outpost.goauthentik.io/`)"
+      service: authentik-service
+      entryPoints: [websecure]
+      tls:
+        certResolver: cloudflare
+
+  services:
+    authentik-service:
+      loadBalancer:
+        healthCheck:
+          path: /-/health/live/
+          interval: 10s
+          timeout: 3s
+        servers:
+          - url: "http://auth.example.internal:9000"
